@@ -17,26 +17,26 @@ mod main_test {
     }
 
     #[test]
-    fn test_create_happy_case() {
+    fn test_add_happy_case() {
         let r = execute_with_args(vec_of_strings!(
             "target/amg2",
-            "create",
-            "--website",
+            "add",
+            "--web",
             "abc",
-            "--username",
+            "--usr",
             "test@gmail.com",
-            "--password",
+            "--pwd",
             "123"
         ));
         assert_eq!(false, r.is_err());
     }
 
     #[test]
-    fn test_create_missing_required_arg() {
+    fn test_add_missing_required_arg() {
         let r = execute_with_args(vec_of_strings!(
             "target/amg2",
-            "create",
-            "--password",
+            "add",
+            "--pwd",
             "123"
         ));
         assert_eq!(true, r.is_err());
@@ -44,13 +44,13 @@ mod main_test {
     }
 
     #[test]
-    fn test_create_missing_arg_value() {
+    fn test_add_missing_arg_value() {
         let r = execute_with_args(vec_of_strings!(
             "target/amg2",
-            "create",
-            "--website",
-            "--username",
-            "--password",
+            "add",
+            "--web",
+            "--usr",
+            "--pwd",
             "123"
         ));
         assert_eq!(true, r.is_err());
@@ -58,18 +58,66 @@ mod main_test {
     }
 
     #[test]
-    fn test_create_with_unknown_arg() {
+    fn test_add_with_unknown_arg() {
         let r = execute_with_args(vec_of_strings!(
             "target/amg2",
-            "create",
+            "add",
             "--wrong-arg",
             "abc",
-            "--username",
+            "--usr",
             "test@gmail.com",
-            "--password",
+            "--pwd",
             "123"
         ));
         assert_eq!(true, r.is_err());
         assert!(r.err().unwrap().to_string().contains("Unknown argument"));
+    }
+
+    #[test]
+    fn test_add_with_short_args() {
+        let r = execute_with_args(vec_of_strings!(
+            "target/amg2",
+            "add",
+            "-w",
+            "abc",
+            "-u",
+            "test@gmail.com",
+            "-p",
+            "123"
+        ));
+        assert_eq!(false, r.is_err());
+    }
+
+    #[test]
+    fn test_add_with_mixed_short_and_long_args() {
+        let r = execute_with_args(vec_of_strings!(
+            "target/amg2",
+            "add",
+            "-w",
+            "abc",
+            "--usr",
+            "test@gmail.com",
+            "-p",
+            "123"
+        ));
+        assert_eq!(false, r.is_err());
+    }
+
+    #[test]
+    fn test_add_with_short_and_long_of_same_arg() {
+        let r = execute_with_args(vec_of_strings!(
+            "target/amg2",
+            "add",
+            "-w",
+            "abc",
+            "--web",
+            "def",
+            "-u",
+            "test@gmail.com",
+            "-p",
+            "123"
+        ));
+        assert_eq!(true, r.is_err());
+        assert!(r.err().unwrap().to_string().contains("given more than once"));
     }
 }

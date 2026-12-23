@@ -1,6 +1,6 @@
 use std::{env, process};
 use std::io::{Error, ErrorKind};
-use crate::command::handlers::create;
+use crate::command::handlers::add;
 
 mod main_test;
 mod macros;
@@ -21,10 +21,10 @@ fn execute_with_args(input: Vec<String>) -> Result<String, Error> {
     let mut raw_args = input.into_iter().peekable();
     // drop the first argument as it will always be the name of the program
     raw_args.next();
-    return match raw_args.next() {
+    match raw_args.next() {
         Some(command) => {
             match command.as_str() {
-                "create" => create(raw_args)?,
+                "add" => add(raw_args)?,
                 _ => return Err(invalid_input!(format!("Unknown command: {command}")))
             }
             Ok(format!("Command: '{command}' executed"))

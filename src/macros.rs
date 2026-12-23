@@ -11,10 +11,10 @@ macro_rules! vec_of_strings {
 
 #[macro_export]
 macro_rules! arg_option_map {
-    ( $( $name:expr, $required:expr, $has_value:expr ),* ) => {
+    ( $( $name:expr, $short_name:expr, $required:expr, $has_value:expr ),* ) => {
         {
             let mut m = HashMap::new();
-            $( m.insert(String::from($name), CommandArgOption::new($name, $required, $has_value)); )*
+            $( m.insert(String::from($name), CommandArgOption::new($name, $short_name, $required, $has_value)); )*
             m
         }
     };
