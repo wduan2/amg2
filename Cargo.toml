@@ -8,4 +8,3 @@ edition = "2021"
 [dependencies]
 rand = "0.9.3"
 rusqlite = { version = "0.31.0", features = ["bundled"] }
-regex = "1.10.4"

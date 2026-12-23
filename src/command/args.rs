@@ -2,10 +2,8 @@ use std::collections::{HashMap};
 use std::io::{Error, ErrorKind};
 use std::iter::Peekable;
 use std::vec::IntoIter;
-use regex::Regex;
 use crate::invalid_input;
 
-const ARG_PREFIX_REGEX: &str = r"^(--|-)";
 pub const WEBSITE_ARG: &str = "--web";
 pub const WEBSITE_SHORT_ARG: &str = "-w";
 pub const USERNAME_ARG: &str = "--usr";
@@ -43,8 +41,7 @@ impl CommandArgs {
         arg_option_map: HashMap<String, CommandArgOption>
     ) -> Result<CommandArgs, Error> {
 
-        let arg_map = get_arg_map(raw_args);
-        let arg_map = normalize_arg_names(arg_map, &arg_option_map)?;
+        let arg_map = parse_args(raw_args, &arg_option_map)?;
 
         validate(&arg_map, &arg_option_map)?;
 
@@ -68,42 +65,38 @@ impl CommandArgs {
     }
 }
 
-fn get_arg_map(mut raw_args: Peekable<IntoIter<String>>) -> HashMap<String, Option<String>> {
-    let arg_regex = Regex::new(ARG_PREFIX_REGEX).unwrap();
-    let mut arg_map = HashMap::new();
-    while let Some(arg) = raw_args.next() {
-        if let Some(next_arg) = raw_args.peek() {
-            if arg_regex.is_match(next_arg) {
-                arg_map.insert(arg, None);
-            } else {
-                arg_map.insert(arg, Some(raw_args.next().unwrap()));
-            }
-        } else {
-            arg_map.insert(arg, None);
-        }
-    }
-    arg_map
-}
-
-/// Replaces every short arg name (e.g. `-w`) with its long name (e.g. `--web`),
-/// so the rest of the code only ever deals with long names.
-fn normalize_arg_names(
-    arg_map: HashMap<String, Option<String>>,
+/// Pairs every arg with its value. Short names (e.g. `-w`) are stored under their long name
+/// (e.g. `--web`), so the rest of the code only ever deals with long names.
+fn parse_args(
+    mut raw_args: Peekable<IntoIter<String>>,
     arg_option_map: &HashMap<String, CommandArgOption>
 ) -> Result<HashMap<String, Option<String>>, Error> {
-    let mut normalized = HashMap::new();
-    for (arg, value) in arg_map {
-        let long_name = arg_option_map
-            .values()
-            .find(|option| option.short_name == arg)
-            .map(|option| option.name.clone())
-            .unwrap_or(arg);
-        if normalized.contains_key(&long_name) {
-            return Err(invalid_input!(format!("Argument {long_name} is given more than once")));
+    let mut arg_map = HashMap::new();
+    while let Some(arg) = raw_args.next() {
+        let option = find_option(&arg, arg_option_map);
+        let value = raw_args.next_if(|next_arg| match option {
+            // only a known arg name ends the value, so a password can start with `-`
+            Some(option) => option.has_value && find_option(next_arg, arg_option_map).is_none(),
+            None => !next_arg.starts_with('-')
+        });
+
+        let name = option.map(|option| option.name.clone()).unwrap_or(arg);
+        if arg_map.contains_key(&name) {
+            return Err(invalid_input!(format!("Argument {name} is given more than once")));
         }
-        normalized.insert(long_name, value);
+        arg_map.insert(name, value);
     }
-    Ok(normalized)
+    Ok(arg_map)
+}
+
+/// Finds an option by its long or short name.
+fn find_option<'a>(
+    arg: &str,
+    arg_option_map: &'a HashMap<String, CommandArgOption>
+) -> Option<&'a CommandArgOption> {
+    arg_option_map
+        .values()
+        .find(|option| option.name == arg || option.short_name == arg)
 }
 
 fn validate(
@@ -115,6 +108,8 @@ fn validate(
         if let Some(arg_value) = arg_map.get(&arg_type.name) {
             if arg_value.is_none() && arg_type.has_value {
                 errors.push(format!("Missing value for argument {arg_name}", arg_name = arg_type.name));
+            } else if arg_value.as_deref() == Some("") {
+                errors.push(format!("Empty value for argument {arg_name}", arg_name = arg_type.name));
             }
         } else if arg_type.required {
             errors.push(format!("Missing required argument: {arg_name}", arg_name = arg_type.name));
@@ -144,12 +139,16 @@ mod tests {
 
     /// Only `--web` is required, so tests can leave the other arguments out.
     fn build_args(raw_args: Vec<String>) -> CommandArgs {
+        try_build_args(raw_args).unwrap()
+    }
+
+    fn try_build_args(raw_args: Vec<String>) -> Result<CommandArgs, Error> {
         let arg_option_map = arg_option_map!(
             WEBSITE_ARG, WEBSITE_SHORT_ARG, true, true,
             USERNAME_ARG, USERNAME_SHORT_ARG, false, true,
             FLAG_ARG, FLAG_SHORT_ARG, false, false
         );
-        CommandArgs::build(raw_args.into_iter().peekable(), arg_option_map).unwrap()
+        CommandArgs::build(raw_args.into_iter().peekable(), arg_option_map)
     }
 
     #[test]
@@ -195,5 +194,40 @@ mod tests {
         let error = args.require(USERNAME_ARG).unwrap_err();
         assert_eq!(ErrorKind::InvalidInput, error.kind());
         assert!(error.to_string().contains(USERNAME_ARG));
+    }
+
+    #[test]
+    fn test_same_arg_twice_is_an_error() {
+        for second in ["--web", "-w"] {
+            let error = try_build_args(vec_of_strings!("-w", "abc", second, "def")).err().unwrap();
+            assert!(error.to_string().contains("--web is given more than once"));
+        }
+    }
+
+    #[test]
+    fn test_empty_value_is_an_error() {
+        let error = try_build_args(vec_of_strings!("--web", "")).err().unwrap();
+        assert!(error.to_string().contains("Empty value for argument --web"));
+    }
+
+    #[test]
+    fn test_value_can_start_with_dash() {
+        for value in ["-secret", "--secret", "-"] {
+            let args = build_args(vec_of_strings!("--web", value, "--usr", "me"));
+            assert_eq!(Some(value), args.get(WEBSITE_ARG));
+            assert_eq!(Some("me"), args.get(USERNAME_ARG));
+        }
+    }
+
+    #[test]
+    fn test_known_arg_name_is_not_taken_as_value() {
+        let error = try_build_args(vec_of_strings!("--web", "-u", "me")).err().unwrap();
+        assert!(error.to_string().contains("Missing value for argument --web"));
+    }
+
+    #[test]
+    fn test_flag_does_not_take_a_value() {
+        let error = try_build_args(vec_of_strings!("--web", "abc", "--yes", "def")).err().unwrap();
+        assert!(error.to_string().contains("Unknown argument: def"));
     }
 }
