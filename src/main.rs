@@ -5,6 +5,7 @@ use crate::command::help::help_text;
 
 mod macros;
 mod command;
+mod model;
 
 fn main() {
     let r = execute_with_args(env::args().collect());
