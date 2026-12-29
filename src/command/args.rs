@@ -1,8 +1,7 @@
 use std::collections::{HashMap};
-use std::io::{Error, ErrorKind};
 use std::iter::Peekable;
 use std::vec::IntoIter;
-use crate::invalid_input;
+use crate::error::AppError;
 
 pub const WEBSITE_ARG: &str = "--web";
 pub const WEBSITE_SHORT_ARG: &str = "-w";
@@ -39,7 +38,7 @@ impl CommandArgs {
     pub fn build(
         raw_args: Peekable<IntoIter<String>>,
         arg_option_map: HashMap<String, CommandArgOption>
-    ) -> Result<CommandArgs, Error> {
+    ) -> Result<CommandArgs, AppError> {
 
         let arg_map = parse_args(raw_args, &arg_option_map)?;
 
@@ -59,9 +58,9 @@ impl CommandArgs {
     }
 
     /// Like `get`, but a missing value is an error.
-    pub fn require(&self, name: &str) -> Result<&str, Error> {
+    pub fn require(&self, name: &str) -> Result<&str, AppError> {
         self.get(name)
-            .ok_or_else(|| invalid_input!(format!("Missing value for argument {name}")))
+            .ok_or_else(|| AppError::InvalidInput(format!("Missing value for argument {name}")))
     }
 }
 
@@ -70,7 +69,7 @@ impl CommandArgs {
 fn parse_args(
     mut raw_args: Peekable<IntoIter<String>>,
     arg_option_map: &HashMap<String, CommandArgOption>
-) -> Result<HashMap<String, Option<String>>, Error> {
+) -> Result<HashMap<String, Option<String>>, AppError> {
     let mut arg_map = HashMap::new();
     while let Some(arg) = raw_args.next() {
         let option = find_option(&arg, arg_option_map);
@@ -82,7 +81,7 @@ fn parse_args(
 
         let name = option.map(|option| option.name.clone()).unwrap_or(arg);
         if arg_map.contains_key(&name) {
-            return Err(invalid_input!(format!("Argument {name} is given more than once")));
+            return Err(AppError::InvalidInput(format!("Argument {name} is given more than once")));
         }
         arg_map.insert(name, value);
     }
@@ -102,7 +101,7 @@ fn find_option<'a>(
 fn validate(
     arg_map: &HashMap<String, Option<String>>,
     arg_option_map: &HashMap<String, CommandArgOption>
-) -> Result<(), Error> {
+) -> Result<(), AppError> {
     let mut errors = Vec::new();
     for arg_type in arg_option_map.values() {
         if let Some(arg_value) = arg_map.get(&arg_type.name) {
@@ -123,7 +122,7 @@ fn validate(
     }
 
     if !errors.is_empty() {
-        return Err(invalid_input!(errors.join("\n")));
+        return Err(AppError::InvalidInput(errors.join("\n")));
     }
 
     Ok(())
@@ -142,7 +141,7 @@ mod tests {
         try_build_args(raw_args).unwrap()
     }
 
-    fn try_build_args(raw_args: Vec<String>) -> Result<CommandArgs, Error> {
+    fn try_build_args(raw_args: Vec<String>) -> Result<CommandArgs, AppError> {
         let arg_option_map = arg_option_map!(
             WEBSITE_ARG, WEBSITE_SHORT_ARG, true, true,
             USERNAME_ARG, USERNAME_SHORT_ARG, false, true,
@@ -192,7 +191,7 @@ mod tests {
     fn test_require_absent_arg() {
         let args = build_args(vec_of_strings!("--web", "abc"));
         let error = args.require(USERNAME_ARG).unwrap_err();
-        assert_eq!(ErrorKind::InvalidInput, error.kind());
+        assert!(matches!(error, AppError::InvalidInput(_)));
         assert!(error.to_string().contains(USERNAME_ARG));
     }
 

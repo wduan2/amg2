@@ -1,15 +1,15 @@
 use std::collections::HashMap;
-use std::io::Error;
 use std::iter::Peekable;
 use std::vec::IntoIter;
 use crate::arg_option_map;
+use crate::error::AppError;
 
 use super::args::{
     CommandArgOption, CommandArgs,
     WEBSITE_ARG, WEBSITE_SHORT_ARG, USERNAME_ARG, USERNAME_SHORT_ARG, PASSWORD_ARG, PASSWORD_SHORT_ARG
 };
 
-pub fn add(raw_args: Peekable<IntoIter<String>>) -> Result<(), Error>{
+pub fn add(raw_args: Peekable<IntoIter<String>>) -> Result<(), AppError> {
     let arg_option_map = arg_option_map!(
         WEBSITE_ARG, WEBSITE_SHORT_ARG, true, true,
         USERNAME_ARG, USERNAME_SHORT_ARG, true, true,

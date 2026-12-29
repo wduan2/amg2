@@ -19,10 +19,3 @@ macro_rules! arg_option_map {
         }
     };
 }
-
-#[macro_export]
-macro_rules! invalid_input {
-    ( $err:expr ) => {
-        Error::new(ErrorKind::InvalidInput, $err)
-    }
-}

@@ -1,11 +1,13 @@
 use std::{env, process};
-use std::io::{Error, ErrorKind};
 use crate::command::handlers::add;
 use crate::command::help::help_text;
+use crate::error::AppError;
 
 mod macros;
 mod command;
+mod error;
 mod model;
+mod storage;
 
 fn main() {
     let r = execute_with_args(env::args().collect());
@@ -18,7 +20,7 @@ fn main() {
     }
 }
 
-fn execute_with_args(input: Vec<String>) -> Result<String, Error> {
+fn execute_with_args(input: Vec<String>) -> Result<String, AppError> {
     let mut raw_args = input.into_iter().peekable();
     // drop the first argument as it will always be the name of the program
     raw_args.next();
@@ -27,11 +29,11 @@ fn execute_with_args(input: Vec<String>) -> Result<String, Error> {
             match command.as_str() {
                 "add" => add(raw_args)?,
                 "help" | "--help" | "-h" => println!("{}", help_text()),
-                _ => return Err(invalid_input!(format!("Unknown command: {command}\n\n{}", help_text())))
+                _ => return Err(AppError::InvalidInput(format!("Unknown command: {command}\n\n{}", help_text())))
             }
             Ok(format!("Command: '{command}' executed"))
         },
-        _ => Err(invalid_input!(format!("No command specified\n\n{}", help_text())))
+        _ => Err(AppError::InvalidInput(format!("No command specified\n\n{}", help_text())))
     }
 }
 
